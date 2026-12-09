@@ -1,0 +1,1887 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+SENTINEL — Offline Cybersecurity CLI Toolkit
+=============================================
+Native terminal application for Android Termux / Linux / Windows.
+
+Author : SENTINEL Project
+Version: 1.0.0
+License: MIT
+
+Dependencies: rich, colorama, pyfiglet
+"""
+
+import os
+import re
+import sys
+import math
+import time
+import uuid
+import codecs
+import shutil
+import socket
+import hashlib
+import secrets
+import string
+import platform
+import ipaddress
+import concurrent.futures
+import urllib.parse
+from pathlib import Path
+from datetime import datetime, timezone
+
+# ─────────────────────────────────────────────────────────────────────────────
+#  OPTIONAL / REQUIRED THIRD-PARTY IMPORTS
+# ─────────────────────────────────────────────────────────────────────────────
+try:
+    from colorama import init as colorama_init, Fore, Style
+    colorama_init(autoreset=True)
+except ImportError:
+    class _Dummy:
+        def __getattr__(self, _name):
+            return ""
+    Fore = Style = _Dummy()
+
+    def colorama_init(**_kw):
+        pass
+
+try:
+    from rich.console import Console
+    from rich.table import Table
+    from rich.panel import Panel
+    from rich.text import Text
+    from rich.align import Align
+    from rich.progress import (
+        Progress, SpinnerColumn, BarColumn, TextColumn, TimeElapsedColumn,
+    )
+    from rich import box
+except ImportError:
+    print("Missing dependency: rich\nInstall with:  pip install rich colorama pyfiglet")
+    sys.exit(1)
+
+try:
+    import pyfiglet
+    HAS_FIGLET = True
+except ImportError:
+    HAS_FIGLET = False
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+#  GLOBAL CONSTANTS
+# ─────────────────────────────────────────────────────────────────────────────
+APP_NAME = "SENTINEL"
+VERSION = "1.0.0"
+
+console = Console()
+
+COMMON_PORTS = {
+    20: "FTP-Data", 21: "FTP", 22: "SSH", 23: "Telnet", 25: "SMTP",
+    53: "DNS", 67: "DHCP", 69: "TFTP", 80: "HTTP", 110: "POP3",
+    111: "RPCbind", 119: "NNTP", 123: "NTP", 135: "MSRPC", 137: "NetBIOS",
+    139: "NetBIOS-SSN", 143: "IMAP", 161: "SNMP", 389: "LDAP", 443: "HTTPS",
+    445: "SMB", 465: "SMTPS", 500: "IKE", 512: "rexec", 513: "rlogin",
+    514: "rsh", 587: "SMTP-Sub", 631: "IPP", 636: "LDAPS", 873: "rsync",
+    993: "IMAPS", 995: "POP3S", 1080: "SOCKS", 1433: "MSSQL", 1521: "Oracle",
+    1723: "PPTP", 2049: "NFS", 2082: "cPanel", 2375: "Docker", 3000: "Dev-HTTP",
+    3306: "MySQL", 3389: "RDP", 4444: "Metasploit", 5000: "Dev-Web",
+    5432: "PostgreSQL", 5555: "ADB", 5900: "VNC", 5985: "WinRM",
+    6379: "Redis", 7001: "WebLogic", 8000: "HTTP-Alt", 8008: "HTTP-Alt",
+    8080: "HTTP-Proxy", 8443: "HTTPS-Alt", 8888: "HTTP-Alt", 9000: "PHP-FPM",
+    9090: "HTTP-Alt", 9200: "Elasticsearch", 10000: "Webmin",
+    11211: "Memcached", 27017: "MongoDB",
+}
+
+HASH_ALGOS = ["md5", "sha1", "sha256", "sha512", "sha3_256", "blake2b"]
+
+COMMON_PASSWORDS = {
+    "password", "123456", "123456789", "qwerty", "abc123", "password1",
+    "111111", "12345678", "letmein", "welcome", "monkey", "dragon",
+    "master", "sunshine", "princess", "football", "iloveyou", "admin",
+    "login", "passw0rd", "starwars", "1234567", "12345", "qwerty123",
+    "trustno1", "superman", "batman", "shadow", "michael", "jennifer",
+    "hunter2", "root", "toor", "changeme", "secret", "god", "money",
+    "freedom", "whatever", "computer", "internet", "samsung", "google",
+    "facebook", "amazon", "android", "termux", "hacker", "cyber",
+    "security", "test", "testing", "guest", "default", "000000", "654321",
+}
+
+PASSPHRASE_WORDS = [
+    "alpha", "amber", "anchor", "arrow", "atlas", "aurora", "bacon", "badge",
+    "bamboo", "beacon", "bishop", "blaze", "bloom", "breeze", "bridge", "bronze",
+    "cactus", "candle", "canyon", "carbon", "castle", "cedar", "cipher", "citrus",
+    "cloud", "cobalt", "comet", "compass", "copper", "coral", "cosmic", "crater",
+    "crimson", "crystal", "cyber", "daring", "delta", "desert", "diamond", "dolphin",
+    "dragon", "ember", "emerald", "engine", "epoch", "falcon", "feather", "flame",
+    "flint", "forest", "fossil", "fusion", "galaxy", "garnet", "glacier", "granite",
+    "harbor", "hazel", "helix", "horizon", "indigo", "island", "ivory", "jade",
+    "jasper", "jungle", "kernel", "lagoon", "lantern", "lava", "legend", "lunar",
+    "magnet", "maple", "marble", "matrix", "meadow", "meteor", "mirage", "nebula",
+    "nickel", "nitro", "noble", "north", "nova", "oasis", "obsidian", "ocean",
+    "onyx", "opal", "orbit", "oxide", "pearl", "phantom", "phoenix", "pine",
+    "pixel", "plasma", "polar", "prism", "pulse", "quartz", "quasar", "raven",
+    "reef", "relic", "rocket", "ruby", "saber", "saffron", "sapphire", "scarlet",
+    "shadow", "signal", "silver", "solar", "spark", "specter", "spiral", "storm",
+    "summit", "surge", "tango", "tempest", "thunder", "tiger", "timber", "topaz",
+    "torch", "tower", "trail", "tundra", "tunnel", "turbo", "ultra", "umber",
+    "valley", "vector", "velvet", "venom", "vertex", "violet", "vortex", "voyage",
+    "walnut", "warden", "willow", "winter", "wolf", "wonder", "xenon", "yellow",
+    "zephyr", "zinc", "zodiac", "zone",
+]
+
+MORSE_MAP = {
+    'A': '.-', 'B': '-...', 'C': '-.-.', 'D': '-..', 'E': '.', 'F': '..-.',
+    'G': '--.', 'H': '....', 'I': '..', 'J': '.---', 'K': '-.-', 'L': '.-..',
+    'M': '--', 'N': '-.', 'O': '---', 'P': '.--.', 'Q': '--.-', 'R': '.-.',
+    'S': '...', 'T': '-', 'U': '..-', 'V': '...-', 'W': '.--', 'X': '-..-',
+    'Y': '-.--', 'Z': '--..',
+    '0': '-----', '1': '.----', '2': '..---', '3': '...--', '4': '....-',
+    '5': '.....', '6': '-....', '7': '--...', '8': '---..', '9': '----.',
+    '.': '.-.-.-', ',': '--..--', '?': '..--..', "'": '.----.', '!': '-.-.--',
+    '/': '-..-.', '(': '-.--.', ')': '-.--.-', '&': '.-...', ':': '---...',
+    ';': '-.-.-.', '=': '-...-', '+': '.-.-.', '-': '-....-', '_': '..--.-',
+    '"': '.-..-.', '$': '...-..-', '@': '.--.-.',
+}
+MORSE_REVERSE = {v: k for k, v in MORSE_MAP.items()}
+
+MAGIC_SIGNATURES = [
+    (b"\x89PNG\r\n\x1a\n", "PNG image"),
+    (b"\xff\xd8\xff", "JPEG image"),
+    (b"GIF87a", "GIF image (87a)"),
+    (b"GIF89a", "GIF image (89a)"),
+    (b"PK\x03\x04", "ZIP archive / Office / APK"),
+    (b"%PDF-", "PDF document"),
+    (b"\x7fELF", "ELF executable"),
+    (b"MZ", "Windows executable (PE)"),
+    (b"\x1f\x8b", "GZIP archive"),
+    (b"BZh", "BZIP2 archive"),
+    (b"\xfd7zXZ\x00", "XZ archive"),
+    (b"7z\xbc\xaf\x27\x1c", "7-Zip archive"),
+    (b"Rar!\x1a\x07", "RAR archive"),
+    (b"SQLite format 3\x00", "SQLite database"),
+    (b"OggS", "OGG media"),
+    (b"ID3", "MP3 audio (ID3)"),
+    (b"fLaC", "FLAC audio"),
+    (b"RIFF", "RIFF container (WAV/AVI/WebP)"),
+    (b"\x00\x00\x01\x00", "ICO icon"),
+    (b"BM", "BMP image"),
+    (b"#!", "Script with shebang"),
+    (b"<?xml", "XML document"),
+    (b"<html", "HTML document"),
+    (b"{\\rtf", "RTF document"),
+]
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+#  LOW-LEVEL TERMINAL HELPERS
+# ─────────────────────────────────────────────────────────────────────────────
+def term_width(default=80):
+    """Return terminal width, safe for Termux soft keyboards."""
+    try:
+        return os.get_terminal_size().columns
+    except OSError:
+        try:
+            return shutil.get_terminal_size((default, 24)).columns
+        except Exception:
+            return default
+
+
+def clear():
+    os.system("cls" if os.name == "nt" else "clear")
+
+
+def header(title):
+    clear()
+    console.print()
+    console.print(
+        Panel.fit(
+            f"[bold cyan]{title}[/bold cyan]",
+            border_style="cyan",
+            box=box.ROUNDED,
+            padding=(0, 2),
+        )
+    )
+    console.print()
+
+
+def success(msg):
+    console.print(f"  [bold green]✔ {msg}[/bold green]")
+
+
+def error(msg):
+    console.print(f"  [bold red]✖ {msg}[/bold red]")
+
+
+def warn(msg):
+    console.print(f"  [bold yellow]⚠ {msg}[/bold yellow]")
+
+
+def info(msg):
+    console.print(f"  [cyan]ℹ {msg}[/cyan]")
+
+
+def ask(prompt, default=None):
+    """Input helper optimised for touch keyboards. Returns None on Ctrl+C."""
+    text = f"  {Fore.CYAN}➤ {prompt}{Style.RESET_ALL}"
+    if default is not None:
+        text += f" {Fore.YELLOW}[{default}]{Style.RESET_ALL}"
+    text += " "
+    try:
+        value = input(text)
+    except (EOFError, KeyboardInterrupt):
+        print()
+        return None
+    value = value.strip()
+    if not value and default is not None:
+        return default
+    return value
+
+
+def pause(msg="Press ENTER to continue..."):
+    try:
+        input(f"\n  {Style.DIM}{msg}{Style.RESET_ALL}")
+    except (EOFError, KeyboardInterrupt):
+        print()
+
+
+_BANNER_CACHE = {}
+
+
+def banner():
+    width = term_width()
+    if width >= 80:
+        font = "standard"
+    elif width >= 55:
+        font = "small"
+    else:
+        font = "mini"
+
+    if font not in _BANNER_CACHE:
+        if HAS_FIGLET:
+            _BANNER_CACHE[font] = pyfiglet.figlet_format(APP_NAME, font=font)
+        else:
+            _BANNER_CACHE[font] = f"\n{APP_NAME}\n"
+
+    art = _BANNER_CACHE[font].rstrip("\n")
+    console.print(Align.center(Text(art, style="bold cyan")))
+    console.print(
+        Align.center(
+            Text(
+                f"v{VERSION}  ·  Offline Security Toolkit  ·  "
+                f"{platform.system()} / Python {platform.python_version()}",
+                style="dim",
+            )
+        )
+    )
+    console.print(
+        Align.center(
+            Text(datetime.now().strftime("%Y-%m-%d  %H:%M:%S"), style="dim")
+        )
+    )
+    console.print()
+
+
+def render_menu(title, items):
+    table = Table(
+        box=box.ROUNDED,
+        border_style="cyan",
+        show_header=True,
+        header_style="bold cyan",
+        padding=(0, 1),
+        expand=False,
+    )
+    table.add_column("#", justify="center", style="bold yellow", width=3)
+    table.add_column("MODULE", style="bold white", no_wrap=True)
+    table.add_column("DESCRIPTION", style="dim")
+
+    for key, label, desc in items:
+        table.add_row(key, label, desc)
+
+    console.print(
+        Panel(
+            table,
+            title=f"[bold cyan]{title}[/bold cyan]",
+            border_style="cyan",
+            box=box.ROUNDED,
+            padding=(0, 1),
+        )
+    )
+    console.print()
+
+
+_SUBMENUS = set()
+
+
+def menu_loop(title, items, handlers):
+    """Generic numbered-menu driver."""
+    while True:
+        clear()
+        banner()
+        render_menu(title, items)
+        choice = ask("Select option:", default="0")
+
+        if choice is None:
+            return
+        choice = choice.strip().lower()
+
+        if choice in ("0", "q", "back", "exit"):
+            return
+
+        handler = handlers.get(choice)
+        if handler is None:
+            warn("Invalid option — try again.")
+            time.sleep(0.6)
+            continue
+
+        try:
+            handler()
+        except KeyboardInterrupt:
+            console.print()
+            warn("Operation cancelled.")
+        except Exception as exc:                       # noqa: BLE001
+            console.print()
+            error(f"Unexpected error: {exc}")
+
+        if handler not in _SUBMENUS:
+            pause()
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+#  NETWORK / RECON MODULE
+# ─────────────────────────────────────────────────────────────────────────────
+def parse_ports(spec):
+    spec = (spec or "").strip().lower()
+    if spec in ("", "common", "default"):
+        return sorted(COMMON_PORTS)
+    if spec == "all":
+        return list(range(1, 65536))
+    if spec == "top100":
+        return list(range(1, 101))
+
+    ports = set()
+    for part in spec.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        if "-" in part:
+            a, b = part.split("-", 1)
+            start, end = int(a), int(b)
+            if start > end:
+                start, end = end, start
+            start = max(1, start)
+            end = min(65535, end)
+            ports.update(range(start, end + 1))
+        else:
+            p = int(part)
+            if 1 <= p <= 65535:
+                ports.add(p)
+    return sorted(ports)
+
+
+def _scan_one(host, port, timeout):
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+            sock.settimeout(timeout)
+            return port, sock.connect_ex((host, port)) == 0
+    except OSError:
+        return port, False
+
+
+def tool_port_scanner():
+    header("TCP PORT SCANNER")
+    host = ask("Target host / IP:", default="127.0.0.1")
+    if not host:
+        return
+
+    try:
+        target = socket.gethostbyname(host)
+    except socket.gaierror as exc:
+        error(f"Resolution failed: {exc}")
+        return
+    info(f"{host}  →  {target}")
+
+    spec = ask("Ports  [common | 1-1024 | 22,80,443 | all]:", default="common")
+    try:
+        ports = parse_ports(spec)
+    except ValueError:
+        error("Invalid port specification.")
+        return
+
+    if not ports:
+        error("No ports to scan.")
+        return
+
+    info(f"Scanning {len(ports)} port(s) with 100 workers…")
+    console.print()
+
+    open_ports = []
+    started = time.time()
+    try:
+        with Progress(
+            SpinnerColumn(),
+            TextColumn("[cyan]{task.description}[/cyan]"),
+            BarColumn(bar_width=None),
+            TextColumn("[green]{task.completed}[/green]/{task.total}"),
+            TimeElapsedColumn(),
+            console=console,
+            transient=True,
+        ) as prog:
+            task = prog.add_task("Scanning", total=len(ports))
+            with concurrent.futures.ThreadPoolExecutor(max_workers=100) as pool:
+                futures = [pool.submit(_scan_one, target, p, 0.6) for p in ports]
+                for fut in concurrent.futures.as_completed(futures):
+                    port, is_open = fut.result()
+                    if is_open:
+                        open_ports.append(port)
+                    prog.advance(task)
+    except KeyboardInterrupt:
+        warn("Scan interrupted by user.")
+
+    elapsed = time.time() - started
+    console.print()
+
+    if open_ports:
+        table = Table(
+            title=f"OPEN PORTS — {target}",
+            box=box.ROUNDED,
+            border_style="green",
+            header_style="bold green",
+        )
+        table.add_column("PORT", justify="right", style="bold yellow")
+        table.add_column("SERVICE", style="cyan")
+        table.add_column("STATE", style="green")
+        for port in sorted(open_ports):
+            table.add_row(str(port), COMMON_PORTS.get(port, "unknown"), "open")
+        console.print(table)
+        success(f"{len(open_ports)} open port(s) found in {elapsed:.2f}s")
+    else:
+        warn("No open ports found in the selected range.")
+        info(f"Completed in {elapsed:.2f}s")
+
+
+def tool_dns_lookup():
+    header("DNS / HOST LOOKUP")
+    host = ask("Hostname or IP address:")
+    if not host:
+        return
+
+    table = Table(box=box.ROUNDED, border_style="cyan", header_style="bold cyan")
+    table.add_column("FIELD", style="bold cyan", no_wrap=True)
+    table.add_column("VALUE", style="white", overflow="fold")
+
+    try:
+        ip = socket.gethostbyname(host)
+        table.add_row("Resolved IPv4", ip)
+    except socket.gaierror as exc:
+        error(f"Forward lookup failed: {exc}")
+        return
+
+    try:
+        name, aliases, addrs = socket.gethostbyaddr(ip)
+        table.add_row("Canonical name", name)
+        table.add_row("Aliases", ", ".join(aliases) if aliases else "—")
+        table.add_row("Reverse addresses", ", ".join(addrs) if addrs else "—")
+    except (socket.herror, socket.gaierror):
+        table.add_row("Reverse lookup", "not available")
+
+    try:
+        results = socket.getaddrinfo(host, None)
+        families = {}
+        for family, _type, _proto, _canon, sockaddr in results:
+            label = "IPv4" if family == socket.AF_INET else (
+                "IPv6" if family == socket.AF_INET6 else str(family))
+            families.setdefault(label, set()).add(sockaddr[0])
+        for label, values in families.items():
+            table.add_row(f"All {label}", ", ".join(sorted(values)))
+    except socket.gaierror:
+        pass
+
+    console.print(table)
+
+
+def tool_subnet():
+    header("SUBNET CALCULATOR")
+    cidr = ask("CIDR / IP  (e.g. 192.168.1.0/24):")
+    if not cidr:
+        return
+
+    try:
+        net = ipaddress.ip_network(cidr, strict=False)
+    except ValueError as exc:
+        error(str(exc))
+        return
+
+    table = Table(box=box.ROUNDED, border_style="cyan", header_style="bold cyan")
+    table.add_column("PROPERTY", style="bold cyan", no_wrap=True)
+    table.add_column("VALUE", style="white", overflow="fold")
+
+    table.add_row("Network", str(net.network_address))
+    table.add_row("Prefix length", f"/{net.prefixlen}")
+    table.add_row("Netmask", str(net.netmask))
+    table.add_row("IP version", f"IPv{net.version}")
+    table.add_row("Total addresses", f"{net.num_addresses:,}")
+
+    if net.version == 4:
+        table.add_row("Wildcard mask", str(net.hostmask))
+        table.add_row("Broadcast", str(net.broadcast_address))
+        hosts = list(net.hosts())
+        if hosts:
+            table.add_row("First host", str(hosts[0]))
+            table.add_row("Last host", str(hosts[-1]))
+            table.add_row("Usable hosts", f"{len(hosts):,}")
+        else:
+            table.add_row("Usable hosts", "0")
+        table.add_row("Private range", "yes" if net.is_private else "no")
+        table.add_row("Loopback", "yes" if net.is_loopback else "no")
+        table.add_row("Multicast", "yes" if net.is_multicast else "no")
+    else:
+        table.add_row("Compressed", net.compressed)
+        table.add_row("Private range", "yes" if net.is_private else "no")
+
+    console.print(table)
+
+
+def tool_local_net():
+    header("LOCAL NETWORK INFO")
+
+    hostname = socket.gethostname()
+    local_ip = "unknown"
+
+    try:
+        probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        probe.settimeout(0.3)
+        probe.connect(("8.8.8.8", 80))
+        local_ip = probe.getsockname()[0]
+        probe.close()
+    except OSError:
+        try:
+            local_ip = socket.gethostbyname(hostname)
+        except socket.gaierror:
+            pass
+
+    table = Table(box=box.ROUNDED, border_style="cyan", header_style="bold cyan")
+    table.add_column("FIELD", style="bold cyan", no_wrap=True)
+    table.add_column("VALUE", style="white", overflow="fold")
+
+    table.add_row("Hostname", hostname)
+    table.add_row("Primary IPv4", local_ip)
+    if local_ip != "unknown":
+        try:
+            net = ipaddress.ip_network(f"{local_ip}/24", strict=False)
+            table.add_row("Likely subnet", str(net))
+            table.add_row("Broadcast", str(net.broadcast_address))
+        except ValueError:
+            pass
+
+    try:
+        table.add_row("FQDN", socket.getfqdn())
+    except Exception:  # noqa: BLE001
+        pass
+
+    console.print(table)
+    info("Tip: use the Subnet Calculator for full CIDR breakdowns.")
+
+
+def tool_recon_menu():
+    items = [
+        ("1", "TCP Port Scanner", "Detect open TCP ports on a host"),
+        ("2", "DNS / Host Lookup", "Forward & reverse resolution"),
+        ("3", "Subnet Calculator", "IPv4 / IPv6 CIDR breakdown"),
+        ("4", "Local Network Info", "This device's network details"),
+        ("0", "Back", "Return to main menu"),
+    ]
+    handlers = {
+        "1": tool_port_scanner,
+        "2": tool_dns_lookup,
+        "3": tool_subnet,
+        "4": tool_local_net,
+    }
+    menu_loop("RECON & NETWORK", items, handlers)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+#  CRYPTO & HASHING MODULE
+# ─────────────────────────────────────────────────────────────────────────────
+def available_algos():
+    out = []
+    for algo in HASH_ALGOS:
+        try:
+            hashlib.new(algo)
+            out.append(algo)
+        except (ValueError, TypeError):
+            pass
+    return out
+
+
+def tool_hash_text():
+    header("HASH TEXT")
+    text = ask("Text to hash:")
+    if not text:
+        warn("Nothing to hash.")
+        return
+
+    table = Table(box=box.ROUNDED, border_style="cyan", header_style="bold cyan")
+    table.add_column("ALGORITHM", style="bold cyan", no_wrap=True)
+    table.add_column("DIGEST", style="white", overflow="fold")
+
+    for algo in available_algos():
+        try:
+            digest = hashlib.new(algo, text.encode("utf-8")).hexdigest()
+            table.add_row(algo.upper(), digest)
+        except Exception as exc:  # noqa: BLE001
+            table.add_row(algo.upper(), f"error: {exc}")
+
+    console.print(table)
+    success(f"Hashed {len(text)} character(s).")
+
+
+def tool_hash_file():
+    header("HASH FILE")
+    path = ask("File path:")
+    if not path:
+        return
+
+    file_path = Path(path).expanduser()
+    if not file_path.is_file():
+        error("File not found or not a regular file.")
+        return
+
+    size = file_path.stat().st_size
+    algos = available_algos()
+    hashers = {a: hashlib.new(a) for a in algos}
+
+    try:
+        with Progress(
+            SpinnerColumn(),
+            TextColumn("[cyan]Hashing[/cyan]"),
+            BarColumn(bar_width=None),
+            TextColumn("{task.percentage:>3.0f}%"),
+            console=console,
+            transient=True,
+        ) as prog:
+            task = prog.add_task("hash", total=max(size, 1))
+            with file_path.open("rb") as fh:
+                while True:
+                    chunk = fh.read(65536)
+                    if not chunk:
+                        break
+                    for h in hashers.values():
+                        h.update(chunk)
+                    prog.advance(task, len(chunk))
+    except OSError as exc:
+        error(f"Read error: {exc}")
+        return
+
+    table = Table(
+        title=file_path.name,
+        box=box.ROUNDED,
+        border_style="cyan",
+        header_style="bold cyan",
+    )
+    table.add_column("ALGORITHM", style="bold cyan", no_wrap=True)
+    table.add_column("DIGEST", style="white", overflow="fold")
+    for algo, hasher in hashers.items():
+        table.add_row(algo.upper(), hasher.hexdigest())
+
+    console.print(table)
+    success(f"Processed {size:,} bytes.")
+
+
+def tool_verify_hash():
+    header("VERIFY HASH")
+
+    expected = ask("Expected hash:")
+    if not expected:
+        return
+    expected = expected.strip().lower()
+
+    length_map = {32: "md5", 40: "sha1", 64: "sha256", 96: "sha384", 128: "sha512"}
+    algo = length_map.get(len(expected), "sha256")
+    info(f"Detected algorithm: {algo.upper()}")
+
+    path = ask("File path (blank = hash typed text):")
+    if path:
+        file_path = Path(path).expanduser()
+        if not file_path.is_file():
+            error("File not found.")
+            return
+        hasher = hashlib.new(algo)
+        try:
+            with file_path.open("rb") as fh:
+                for chunk in iter(lambda: fh.read(65536), b""):
+                    hasher.update(chunk)
+        except OSError as exc:
+            error(f"Read error: {exc}")
+            return
+        actual = hasher.hexdigest()
+        source = str(file_path)
+    else:
+        text = ask("Text to verify:")
+        if not text:
+            return
+        actual = hashlib.new(algo, text.encode("utf-8")).hexdigest()
+        source = "typed text"
+
+    console.print()
+    if secrets.compare_digest(actual, expected):
+        success("MATCH — hashes are identical.")
+    else:
+        error("MISMATCH — hashes differ.")
+        info(f"Computed : {actual}")
+        info(f"Expected : {expected}")
+    info(f"Source   : {source}")
+
+
+def tool_crypto_menu():
+    items = [
+        ("1", "Hash Text", "MD5, SHA-1/2/3, BLAKE2 digests"),
+        ("2", "Hash File", "Streamed hashing of any file"),
+        ("3", "Verify Hash", "Compare a file/text against a checksum"),
+        ("0", "Back", "Return to main menu"),
+    ]
+    handlers = {
+        "1": tool_hash_text,
+        "2": tool_hash_file,
+        "3": tool_verify_hash,
+    }
+    menu_loop("CRYPTO & HASHING", items, handlers)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+#  ENCODING / DECODING MODULE
+# ─────────────────────────────────────────────────────────────────────────────
+def _decode_bytes(data):
+    return data.decode("utf-8", errors="replace")
+
+
+def b64_encode(text):
+    return base64_b64(text)
+
+
+def base64_b64(text):
+    import base64 as _b64
+    return _b64.b64encode(text.encode("utf-8")).decode("ascii")
+
+
+def base64_unb64(text):
+    import base64 as _b64
+    cleaned = re.sub(r"\s+", "", text)
+    pad = (-len(cleaned)) % 4
+    return _decode_bytes(_b64.b64decode(cleaned + "=" * pad))
+
+
+def base64_url_encode(text):
+    import base64 as _b64
+    return _b64.urlsafe_b64encode(text.encode("utf-8")).decode("ascii")
+
+
+def base64_url_decode(text):
+    import base64 as _b64
+    cleaned = re.sub(r"\s+", "", text)
+    pad = (-len(cleaned)) % 4
+    return _decode_bytes(_b64.urlsafe_b64decode(cleaned + "=" * pad))
+
+
+def hex_encode(text):
+    return text.encode("utf-8").hex()
+
+
+def hex_decode(text):
+    cleaned = re.sub(r"[\s:]", "", text)
+    if len(cleaned) % 2:
+        cleaned = "0" + cleaned
+    return _decode_bytes(bytes.fromhex(cleaned))
+
+
+def url_encode(text):
+    return urllib.parse.quote(text, safe="")
+
+
+def url_decode(text):
+    return urllib.parse.unquote(text)
+
+
+def binary_encode(text):
+    return " ".join(format(byte, "08b") for byte in text.encode("utf-8"))
+
+
+def binary_decode(text):
+    bits = re.sub(r"[^01]", "", text)
+    if len(bits) % 8:
+        raise ValueError("Binary string length must be a multiple of 8")
+    data = bytes(int(bits[i:i + 8], 2) for i in range(0, len(bits), 8))
+    return _decode_bytes(data)
+
+
+def rot13(text):
+    return codecs.encode(text, "rot13")
+
+
+def ascii85_encode(text):
+    import base64 as _b64
+    return _b64.a85encode(text.encode("utf-8")).decode("ascii")
+
+
+def ascii85_decode(text):
+    import base64 as _b64
+    return _decode_bytes(_b64.a85decode(text.strip()))
+
+
+def _codec_flow(name, encode_fn, decode_fn):
+    header(name)
+    console.print("  [bold cyan][1][/bold cyan] Encode")
+    console.print("  [bold cyan][2][/bold cyan] Decode")
+    console.print()
+    mode = ask("Mode:", default="1")
+    if mode is None:
+        return
+
+    if mode == "1":
+        text = ask("Input text:")
+        if not text:
+            return
+        try:
+            result = encode_fn(text)
+        except Exception as exc:  # noqa: BLE001
+            error(str(exc))
+            return
+        console.print()
+        console.print(Panel(result, border_style="green", box=box.ROUNDED,
+                            title="[bold green]ENCODED[/bold green]"))
+        success(f"Output length: {len(result)} chars")
+
+    elif mode == "2":
+        text = ask("Input encoded text:")
+        if not text:
+            return
+        try:
+            result = decode_fn(text)
+        except Exception as exc:  # noqa: BLE001
+            error(f"Decode failed: {exc}")
+            return
+        console.print()
+        console.print(Panel(result, border_style="green", box=box.ROUNDED,
+                            title="[bold green]DECODED[/bold green]"))
+        success(f"Output length: {len(result)} chars")
+    else:
+        warn("Invalid mode.")
+
+
+def tool_b64():
+    _codec_flow("BASE64 CODEC", base64_b64, base64_unb64)
+
+
+def tool_b64_url():
+    _codec_flow("BASE64-URL CODEC", base64_url_encode, base64_url_decode)
+
+
+def tool_hex():
+    _codec_flow("HEX CODEC", hex_encode, hex_decode)
+
+
+def tool_url():
+    _codec_flow("URL CODEC", url_encode, url_decode)
+
+
+def tool_binary():
+    _codec_flow("BINARY (0/1) CODEC", binary_encode, binary_decode)
+
+
+def tool_rot13():
+    _codec_flow("ROT13", rot13, rot13)
+
+
+def tool_ascii85():
+    _codec_flow("ASCII85 CODEC", ascii85_encode, ascii85_decode)
+
+
+def tool_encoding_menu():
+    items = [
+        ("1", "Base64", "Standard Base64 encode / decode"),
+        ("2", "Base64-URL", "URL-safe Base64 variant"),
+        ("3", "Hexadecimal", "Hex encode / decode"),
+        ("4", "URL / Percent", "Percent-encoding codec"),
+        ("5", "Binary (0/1)", "8-bit binary string codec"),
+        ("6", "ROT13", "Classic 13-position rotation"),
+        ("7", "ASCII85", "Adobe ASCII85 codec"),
+        ("0", "Back", "Return to main menu"),
+    ]
+    handlers = {
+        "1": tool_b64,
+        "2": tool_b64_url,
+        "3": tool_hex,
+        "4": tool_url,
+        "5": tool_binary,
+        "6": tool_rot13,
+        "7": tool_ascii85,
+    }
+    menu_loop("ENCODING & DECODING", items, handlers)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+#  PASSWORD TOOLKIT
+# ─────────────────────────────────────────────────────────────────────────────
+def human_duration(seconds):
+    if seconds < 1:
+        return "instantly"
+    if seconds > 1e21:
+        return "far beyond the age of the universe"
+
+    units = [
+        ("century", 3155760000),
+        ("year", 31557600),
+        ("day", 86400),
+        ("hour", 3600),
+        ("minute", 60),
+        ("second", 1),
+    ]
+    parts = []
+    remaining = seconds
+    for label, size in units:
+        if remaining >= size:
+            value = int(remaining // size)
+            remaining -= value * size
+            parts.append(f"{value:,} {label}{'s' if value != 1 else ''}")
+        if len(parts) == 2:
+            break
+    return " ".join(parts) if parts else "instantly"
+
+
+def analyze_password(pw):
+    length = len(pw)
+    pool = 0
+    if re.search(r"[a-z]", pw):
+        pool += 26
+    if re.search(r"[A-Z]", pw):
+        pool += 26
+    if re.search(r"\d", pw):
+        pool += 10
+    if re.search(r"[^a-zA-Z0-9]", pw):
+        pool += 33
+
+    entropy = length * math.log2(pool) if pool else 0.0
+
+    if pw.lower() in COMMON_PASSWORDS:
+        entropy = min(entropy, 12.0)
+
+    if len(set(pw)) == 1 and length > 1:
+        entropy = min(entropy, 4.0)
+
+    if re.search(r"(.)\1{2,}", pw):
+        entropy *= 0.75
+
+    guesses_per_second = 1e10
+    seconds = (2 ** entropy) / 2 / guesses_per_second
+
+    score = 0 if not pw else min(100, int(entropy * 1.35))
+    if pw.lower() in COMMON_PASSWORDS:
+        score = 5
+    if length < 8:
+        score = min(score, 25)
+
+    return {
+        "length": length,
+        "pool": pool,
+        "entropy": round(entropy, 2),
+        "score": score,
+        "crack_time": human_duration(seconds),
+        "unique": len(set(pw)),
+    }
+
+
+def tool_password_analyze():
+    header("PASSWORD STRENGTH ANALYZER")
+    pw = ask("Enter password to analyze:")
+    if not pw:
+        warn("No password entered.")
+        return
+
+    stats = analyze_password(pw)
+    score = stats["score"]
+
+    if score >= 80:
+        verdict, colour = "STRONG", "green"
+    elif score >= 55:
+        verdict, colour = "MODERATE", "yellow"
+    elif score >= 30:
+        verdict, colour = "WEAK", "dark_orange3"
+    else:
+        verdict, colour = "CRITICAL", "red"
+
+    table = Table(box=box.ROUNDED, border_style=colour, header_style=f"bold {colour}")
+    table.add_column("METRIC", style="bold cyan", no_wrap=True)
+    table.add_column("VALUE", style="white", overflow="fold")
+
+    table.add_row("Length", f"{stats['length']} characters")
+    table.add_row("Unique characters", str(stats["unique"]))
+    table.add_row("Character pool size", str(stats["pool"]))
+    table.add_row("Entropy", f"{stats['entropy']} bits")
+    table.add_row("Estimated crack time", stats["crack_time"])
+    table.add_row("Security score", f"[bold {colour}]{score}/100[/bold {colour}]")
+    table.add_row("Verdict", f"[bold {colour}]{verdict}[/bold {colour}]")
+
+    console.print(table)
+    console.print()
+
+    bar_filled = int(score / 100 * 30)
+    console.print(
+        f"  [{colour}]{'█' * bar_filled}[/{colour}]"
+        f"[dim]{'░' * (30 - bar_filled)}[/dim]  {score}%"
+    )
+
+    notes = []
+    if stats["length"] < 12:
+        notes.append("increase length to 12+ characters")
+    if pw.lower() in COMMON_PASSWORDS:
+        notes.append("this is a well-known password — change it immediately")
+    if not re.search(r"[A-Z]", pw):
+        notes.append("add uppercase letters")
+    if not re.search(r"[a-z]", pw):
+        notes.append("add lowercase letters")
+    if not re.search(r"\d", pw):
+        notes.append("add digits")
+    if not re.search(r"[^a-zA-Z0-9]", pw):
+        notes.append("add symbols")
+
+    if notes:
+        console.print()
+        warn("Recommendations:")
+        for note in notes:
+            console.print(f"    [dim]•[/dim] {note}")
+
+
+def tool_password_generate():
+    header("SECURE PASSWORD GENERATOR")
+
+    try:
+        length = int(ask("Password length:", default="20") or 20)
+    except ValueError:
+        error("Length must be a number.")
+        return
+    length = max(4, min(length, 256))
+
+    try:
+        count = int(ask("How many passwords:", default="5") or 5)
+    except ValueError:
+        error("Count must be a number.")
+        return
+    count = max(1, min(count, 100))
+
+    use_upper = (ask("Include uppercase? (y/n):", default="y") or "y").lower().startswith("y")
+    use_lower = (ask("Include lowercase? (y/n):", default="y") or "y").lower().startswith("y")
+    use_digit = (ask("Include digits?    (y/n):", default="y") or "y").lower().startswith("y")
+    use_symbl = (ask("Include symbols?   (y/n):", default="y") or "y").lower().startswith("y")
+
+    pools = []
+    if use_upper:
+        pools.append(string.ascii_uppercase)
+    if use_lower:
+        pools.append(string.ascii_lowercase)
+    if use_digit:
+        pools.append(string.digits)
+    if use_symbl:
+        pools.append("!@#$%^&*()-_=+[]{};:,.?/")
+
+    if not pools:
+        error("Select at least one character set.")
+        return
+
+    combined = "".join(pools)
+    generated = []
+    for _ in range(count):
+        while True:
+            candidate = "".join(secrets.choice(combined) for _ in range(length))
+            if all(any(ch in pool for ch in candidate) for pool in pools):
+                generated.append(candidate)
+                break
+
+    table = Table(
+        title="GENERATED PASSWORDS",
+        box=box.ROUNDED,
+        border_style="green",
+        header_style="bold green",
+    )
+    table.add_column("#", justify="right", style="dim", width=3)
+    table.add_column("PASSWORD", style="bold white", overflow="fold")
+    table.add_column("ENTROPY", style="cyan", justify="right")
+
+    for idx, pw in enumerate(generated, start=1):
+        entropy = len(pw) * math.log2(len(combined))
+        table.add_row(str(idx), pw, f"{entropy:.0f} bits")
+
+    console.print(table)
+    success(f"Generated {count} password(s) using secrets.SystemRandom.")
+
+
+def tool_passphrase():
+    header("PASSPHRASE GENERATOR")
+
+    try:
+        words = int(ask("Word count:", default="5") or 5)
+    except ValueError:
+        error("Word count must be a number.")
+        return
+    words = max(2, min(words, 20))
+
+    separator = ask("Separator:", default="-") or "-"
+    try:
+        count = int(ask("How many passphrases:", default="3") or 3)
+    except ValueError:
+        error("Count must be a number.")
+        return
+    count = max(1, min(count, 50))
+
+    table = Table(
+        title="GENERATED PASSPHRASES",
+        box=box.ROUNDED,
+        border_style="green",
+        header_style="bold green",
+    )
+    table.add_column("#", justify="right", style="dim", width=3)
+    table.add_column("PASSPHRASE", style="bold white", overflow="fold")
+    table.add_column("ENTROPY", style="cyan", justify="right")
+
+    entropy_per_word = math.log2(len(PASSPHRASE_WORDS))
+    for idx in range(1, count + 1):
+        chosen = [secrets.choice(PASSPHRASE_WORDS) for _ in range(words)]
+        phrase = separator.join(chosen)
+        table.add_row(str(idx), phrase, f"{entropy_per_word * words:.0f} bits")
+
+    console.print(table)
+    info(f"Wordlist size: {len(PASSPHRASE_WORDS)} words "
+         f"({entropy_per_word:.2f} bits per word).")
+
+
+def tool_password_menu():
+    items = [
+        ("1", "Analyze Password", "Entropy, score and crack-time estimate"),
+        ("2", "Generate Passwords", "Cryptographically secure passwords"),
+        ("3", "Generate Passphrases", "Diceware-style memorable phrases"),
+        ("0", "Back", "Return to main menu"),
+    ]
+    handlers = {
+        "1": tool_password_analyze,
+        "2": tool_password_generate,
+        "3": tool_passphrase,
+    }
+    menu_loop("PASSWORD TOOLKIT", items, handlers)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+#  FILE INSPECTOR
+# ─────────────────────────────────────────────────────────────────────────────
+def detect_magic(head_bytes):
+    for signature, label in MAGIC_SIGNATURES:
+        if head_bytes.startswith(signature):
+            return label
+    return "unknown / plain data"
+
+
+def byte_entropy(path, max_bytes=8 * 1024 * 1024):
+    counts = [0] * 256
+    total = 0
+    try:
+        with open(path, "rb") as fh:
+            while total < max_bytes:
+                chunk = fh.read(65536)
+                if not chunk:
+                    break
+                total += len(chunk)
+                for byte in chunk:
+                    counts[byte] += 1
+    except OSError:
+        return 0.0, 0
+
+    if total == 0:
+        return 0.0, 0
+
+    entropy = 0.0
+    for count in counts:
+        if count:
+            p = count / total
+            entropy -= p * math.log2(p)
+    return entropy, total
+
+
+def tool_file_inspector():
+    header("FILE INSPECTOR")
+    path = ask("File path:")
+    if not path:
+        return
+
+    file_path = Path(path).expanduser()
+    if not file_path.is_file():
+        error("File not found or is not a regular file.")
+        return
+
+    stat = file_path.stat()
+    with file_path.open("rb") as fh:
+        head = fh.read(32)
+
+    entropy, sampled = byte_entropy(file_path)
+
+    table = Table(
+        title=file_path.name,
+        box=box.ROUNDED,
+        border_style="cyan",
+        header_style="bold cyan",
+    )
+    table.add_column("PROPERTY", style="bold cyan", no_wrap=True)
+    table.add_column("VALUE", style="white", overflow="fold")
+
+    table.add_row("Full path", str(file_path.resolve()))
+    table.add_row("Size", f"{stat.st_size:,} bytes "
+                          f"({stat.st_size / 1024:.2f} KiB)")
+    table.add_row("Modified", datetime.fromtimestamp(stat.st_mtime)
+                  .strftime("%Y-%m-%d %H:%M:%S"))
+    table.add_row("Permissions", oct(stat.st_mode & 0o777))
+    table.add_row("Detected type", detect_magic(head))
+    table.add_row("Entropy", f"{entropy:.4f} bits/byte "
+                             f"(sampled {sampled:,} bytes)")
+    if entropy > 7.5:
+        table.add_row("Entropy hint", "likely compressed or encrypted")
+    elif entropy > 4.0:
+        table.add_row("Entropy hint", "likely binary or executable")
+    else:
+        table.add_row("Entropy hint", "likely plain text / structured data")
+
+    for algo in ("md5", "sha256"):
+        hasher = hashlib.new(algo)
+        try:
+            with file_path.open("rb") as fh:
+                for chunk in iter(lambda: fh.read(65536), b""):
+                    hasher.update(chunk)
+            table.add_row(algo.upper(), hasher.hexdigest())
+        except OSError:
+            table.add_row(algo.upper(), "read error")
+
+    console.print(table)
+
+    if entropy < 6.5:
+        try:
+            sample = file_path.read_text(encoding="utf-8", errors="strict")
+            lines = sample.count("\n") + (1 if sample else 0)
+            info(f"Text file detected — approx. {lines:,} line(s).")
+        except (UnicodeDecodeError, OSError):
+            pass
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+#  CIPHER PLAYGROUND
+# ─────────────────────────────────────────────────────────────────────────────
+def caesar_shift(text, shift):
+    result = []
+    for ch in text:
+        if ch.isupper():
+            result.append(chr((ord(ch) - 65 + shift) % 26 + 65))
+        elif ch.islower():
+            result.append(chr((ord(ch) - 97 + shift) % 26 + 97))
+        else:
+            result.append(ch)
+    return "".join(result)
+
+
+def atbash(text):
+    result = []
+    for ch in text:
+        if ch.isupper():
+            result.append(chr(90 - (ord(ch) - 65)))
+        elif ch.islower():
+            result.append(chr(122 - (ord(ch) - 97)))
+        else:
+            result.append(ch)
+    return "".join(result)
+
+
+def xor_cipher(text, key):
+    if not key:
+        raise ValueError("Key must not be empty")
+    data = text.encode("utf-8")
+    key_bytes = key.encode("utf-8")
+    out = bytes(b ^ key_bytes[i % len(key_bytes)] for i, b in enumerate(data))
+    return out.hex()
+
+
+def xor_decipher(hex_text, key):
+    if not key:
+        raise ValueError("Key must not be empty")
+    data = bytes.fromhex(re.sub(r"\s+", "", hex_text))
+    key_bytes = key.encode("utf-8")
+    out = bytes(b ^ key_bytes[i % len(key_bytes)] for i, b in enumerate(data))
+    return out.decode("utf-8", errors="replace")
+
+
+def morse_encode(text):
+    words = text.upper().split()
+    encoded_words = []
+    for word in words:
+        letters = [MORSE_MAP.get(ch, "?") for ch in word]
+        encoded_words.append(" ".join(letters))
+    return " / ".join(encoded_words)
+
+
+def morse_decode(text):
+    words = [w.strip() for w in text.strip().split("/")]
+    decoded = []
+    for word in words:
+        letters = [MORSE_REVERSE.get(code, "?") for code in word.split()]
+        decoded.append("".join(letters))
+    return " ".join(decoded)
+
+
+def tool_caesar():
+    header("CAESAR CIPHER")
+    mode = ask("Mode [1=encrypt / 2=decrypt]:", default="1")
+    text = ask("Text:")
+    if not text:
+        return
+    try:
+        shift = int(ask("Shift amount (1-25):", default="3") or 3)
+    except ValueError:
+        error("Shift must be a number.")
+        return
+    shift %= 26
+    if mode == "2":
+        shift = (26 - shift) % 26
+    result = caesar_shift(text, shift)
+    console.print()
+    console.print(Panel(result, border_style="green", box=box.ROUNDED,
+                        title="[bold green]OUTPUT[/bold green]"))
+    if mode != "2":
+        info("Tip: brute-force all 25 shifts with option 1 of the CIPHER menu.")
+
+
+def tool_caesar_brute():
+    header("CAESAR BRUTE FORCE")
+    text = ask("Ciphertext:")
+    if not text:
+        return
+
+    table = Table(box=box.ROUNDED, border_style="cyan", header_style="bold cyan")
+    table.add_column("SHIFT", justify="right", style="bold yellow", width=5)
+    table.add_column("RESULT", style="white", overflow="fold")
+    for shift in range(1, 26):
+        table.add_row(str(shift), caesar_shift(text, -shift))
+    console.print(table)
+
+
+def tool_atbash():
+    header("ATBASH CIPHER")
+    text = ask("Text:")
+    if not text:
+        return
+    result = atbash(text)
+    console.print()
+    console.print(Panel(result, border_style="green", box=box.ROUNDED,
+                        title="[bold green]OUTPUT[/bold green]"))
+    info("Atbash is its own inverse — run again to decrypt.")
+
+
+def tool_xor():
+    header("XOR CIPHER")
+    mode = ask("Mode [1=encrypt / 2=decrypt]:", default="1")
+    key = ask("Key:", default="sentinel")
+    if not key:
+        return
+    if mode == "2":
+        text = ask("Hex ciphertext:")
+        if not text:
+            return
+        try:
+            result = xor_decipher(text, key)
+        except ValueError as exc:
+            error(str(exc))
+            return
+    else:
+        text = ask("Plaintext:")
+        if not text:
+            return
+        try:
+            result = xor_cipher(text, key)
+        except ValueError as exc:
+            error(str(exc))
+            return
+    console.print()
+    console.print(Panel(result, border_style="green", box=box.ROUNDED,
+                        title="[bold green]OUTPUT[/bold green]"))
+
+
+def tool_morse():
+    header("MORSE CODE")
+    mode = ask("Mode [1=encode / 2=decode]:", default="1")
+    text = ask("Input:")
+    if not text:
+        return
+    try:
+        result = morse_decode(text) if mode == "2" else morse_encode(text)
+    except Exception as exc:  # noqa: BLE001
+        error(str(exc))
+        return
+    console.print()
+    console.print(Panel(result, border_style="green", box=box.ROUNDED,
+                        title="[bold green]OUTPUT[/bold green]"))
+
+
+def tool_cipher_menu():
+    items = [
+        ("1", "Caesar Cipher", "Shift cipher with custom rotation"),
+        ("2", "Caesar Brute Force", "Try all 25 possible shifts"),
+        ("3", "Atbash", "Mirror alphabet substitution"),
+        ("4", "XOR Cipher", "Key-based XOR (hex output)"),
+        ("5", "Morse Code", "Encode / decode ITU Morse"),
+        ("0", "Back", "Return to main menu"),
+    ]
+    handlers = {
+        "1": tool_caesar,
+        "2": tool_caesar_brute,
+        "3": tool_atbash,
+        "4": tool_xor,
+        "5": tool_morse,
+    }
+    menu_loop("CIPHER PLAYGROUND", items, handlers)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+#  LOG ANALYZER
+# ─────────────────────────────────────────────────────────────────────────────
+IP_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
+EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
+URL_RE = re.compile(r"https?://[^\s\"'<>]+")
+LEVEL_RE = re.compile(r"\b(ERROR|WARN(?:ING)?|INFO|DEBUG|CRITICAL|FATAL|TRACE)\b",
+                      re.IGNORECASE)
+WORD_RE = re.compile(r"[A-Za-z][A-Za-z0-9_\-]{3,}")
+
+
+def analyze_log_text(text):
+    lines = text.splitlines()
+    levels = {}
+    for match in LEVEL_RE.finditer(text):
+        key = match.group(1).upper()
+        if key.startswith("WARN"):
+            key = "WARNING"
+        levels[key] = levels.get(key, 0) + 1
+
+    ips = set(IP_RE.findall(text))
+    emails = set(EMAIL_RE.findall(text))
+    urls = set(URL_RE.findall(text))
+
+    word_counts = {}
+    for token in WORD_RE.findall(text):
+        lowered = token.lower()
+        word_counts[lowered] = word_counts.get(lowered, 0) + 1
+    top_words = sorted(word_counts.items(), key=lambda kv: kv[1], reverse=True)[:10]
+
+    return {
+        "total_lines": len(lines),
+        "non_empty": sum(1 for ln in lines if ln.strip()),
+        "characters": len(text),
+        "levels": levels,
+        "ips": ips,
+        "emails": emails,
+        "urls": urls,
+        "top_words": top_words,
+    }
+
+
+def display_log_report(stats, source):
+    console.print()
+    summary = Table(
+        title=f"LOG SUMMARY — {source}",
+        box=box.ROUNDED,
+        border_style="cyan",
+        header_style="bold cyan",
+    )
+    summary.add_column("METRIC", style="bold cyan", no_wrap=True)
+    summary.add_column("VALUE", style="white", justify="right")
+
+    summary.add_row("Total lines", f"{stats['total_lines']:,}")
+    summary.add_row("Non-empty lines", f"{stats['non_empty']:,}")
+    summary.add_row("Characters", f"{stats['characters']:,}")
+    summary.add_row("Unique IPs", f"{len(stats['ips']):,}")
+    summary.add_row("Unique emails", f"{len(stats['emails']):,}")
+    summary.add_row("Unique URLs", f"{len(stats['urls']):,}")
+    console.print(summary)
+
+    if stats["levels"]:
+        console.print()
+        levels = Table(box=box.ROUNDED, border_style="yellow",
+                       header_style="bold yellow")
+        levels.add_column("LEVEL", style="bold yellow", no_wrap=True)
+        levels.add_column("COUNT", justify="right", style="white")
+        colours = {
+            "ERROR": "red", "CRITICAL": "red", "FATAL": "red",
+            "WARNING": "yellow", "INFO": "cyan", "DEBUG": "dim",
+            "TRACE": "dim",
+        }
+        for level, count in sorted(stats["levels"].items(),
+                                   key=lambda kv: kv[1], reverse=True):
+            colour = colours.get(level, "white")
+            levels.add_row(f"[{colour}]{level}[/{colour}]", f"{count:,}")
+        console.print(levels)
+
+    if stats["ips"]:
+        console.print()
+        ips = Table(box=box.ROUNDED, border_style="green",
+                    header_style="bold green", title="IP ADDRESSES")
+        ips.add_column("ADDRESS", style="white")
+        for addr in sorted(stats["ips"])[:30]:
+            ips.add_row(addr)
+        if len(stats["ips"]) > 30:
+            ips.add_row(f"[dim]… and {len(stats['ips']) - 30} more[/dim]")
+        console.print(ips)
+
+    if stats["top_words"]:
+        console.print()
+        words = Table(box=box.ROUNDED, border_style="magenta",
+                      header_style="bold magenta", title="TOP TOKENS")
+        words.add_column("TOKEN", style="white")
+        words.add_column("COUNT", justify="right", style="cyan")
+        for token, count in stats["top_words"]:
+            words.add_row(token, str(count))
+        console.print(words)
+
+
+def tool_log_file():
+    header("LOG ANALYZER — FILE")
+    path = ask("Log file path:")
+    if not path:
+        return
+    file_path = Path(path).expanduser()
+    if not file_path.is_file():
+        error("File not found.")
+        return
+    try:
+        text = file_path.read_text(encoding="utf-8", errors="replace")
+    except OSError as exc:
+        error(f"Read error: {exc}")
+        return
+    display_log_report(analyze_log_text(text), file_path.name)
+
+
+def tool_log_paste():
+    header("LOG ANALYZER — PASTED TEXT")
+    info("Paste your log text. Finish with a line containing only  END")
+    console.print()
+    buffer = []
+    try:
+        while True:
+            line = input("  │ ")
+            if line.strip() == "END":
+                break
+            buffer.append(line)
+    except (EOFError, KeyboardInterrupt):
+        print()
+    text = "\n".join(buffer)
+    if not text.strip():
+        warn("No input received.")
+        return
+    display_log_report(analyze_log_text(text), "pasted input")
+
+
+def tool_log_menu():
+    items = [
+        ("1", "Analyze File", "Parse a log file from disk"),
+        ("2", "Analyze Pasted Text", "Paste log lines directly"),
+        ("0", "Back", "Return to main menu"),
+    ]
+    handlers = {"1": tool_log_file, "2": tool_log_paste}
+    menu_loop("LOG ANALYZER", items, handlers)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+#  UTILITIES
+# ─────────────────────────────────────────────────────────────────────────────
+def tool_uuid_gen():
+    header("UUID GENERATOR")
+    try:
+        count = int(ask("How many UUIDs:", default="5") or 5)
+    except ValueError:
+        error("Count must be a number.")
+        return
+    count = max(1, min(count, 50))
+
+    table = Table(box=box.ROUNDED, border_style="cyan", header_style="bold cyan")
+    table.add_column("#", justify="right", style="dim", width=3)
+    table.add_column("UUIDv4", style="bold white", overflow="fold")
+    for idx in range(1, count + 1):
+        table.add_row(str(idx), str(uuid.uuid4()))
+    console.print(table)
+
+
+def tool_token_gen():
+    header("SECURE TOKEN GENERATOR")
+    try:
+        length = int(ask("Token length (chars):", default="32") or 32)
+    except ValueError:
+        error("Length must be a number.")
+        return
+    length = max(8, min(length, 512))
+
+    try:
+        count = int(ask("How many tokens:", default="3") or 3)
+    except ValueError:
+        error("Count must be a number.")
+        return
+    count = max(1, min(count, 50))
+
+    alphabet = string.ascii_letters + string.digits
+    table = Table(box=box.ROUNDED, border_style="green", header_style="bold green")
+    table.add_column("#", justify="right", style="dim", width=3)
+    table.add_column("TOKEN", style="bold white", overflow="fold")
+    for idx in range(1, count + 1):
+        token = "".join(secrets.choice(alphabet) for _ in range(length))
+        table.add_row(str(idx), token)
+    console.print(table)
+    info(f"Entropy per token: {length * math.log2(len(alphabet)):.1f} bits")
+
+
+def tool_timestamp():
+    header("TIMESTAMP CONVERTER")
+    console.print("  [bold cyan][1][/bold cyan] Unix → Human readable")
+    console.print("  [bold cyan][2][/bold cyan] Human readable → Unix")
+    console.print("  [bold cyan][3][/bold cyan] Current time")
+    console.print()
+
+    mode = ask("Mode:", default="3")
+    if mode == "1":
+        raw = ask("Unix timestamp:")
+        if not raw:
+            return
+        try:
+            stamp = int(raw)
+        except ValueError:
+            error("Timestamp must be an integer.")
+            return
+        dt_local = datetime.fromtimestamp(stamp)
+        dt_utc = datetime.fromtimestamp(stamp, tz=timezone.utc)
+        table = Table(box=box.ROUNDED, border_style="cyan", header_style="bold cyan")
+        table.add_column("FORMAT", style="bold cyan", no_wrap=True)
+        table.add_column("VALUE", style="white", overflow="fold")
+        table.add_row("Local time", dt_local.strftime("%Y-%m-%d %H:%M:%S"))
+        table.add_row("UTC time", dt_utc.strftime("%Y-%m-%d %H:%M:%S %Z"))
+        table.add_row("ISO 8601", dt_utc.isoformat())
+        table.add_row("Day of week", dt_local.strftime("%A"))
+        console.print(table)
+
+    elif mode == "2":
+        raw = ask("Date  (YYYY-MM-DD HH:MM:SS):",
+                  default=datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+        if not raw:
+            return
+        try:
+            dt = datetime.strptime(raw, "%Y-%m-%d %H:%M:%S")
+        except ValueError:
+            error("Use the format YYYY-MM-DD HH:MM:SS")
+            return
+        success(f"Unix timestamp: {int(dt.timestamp())}")
+        info(f"UTC: {dt.astimezone(timezone.utc).isoformat()}")
+
+    else:
+        now = datetime.now()
+        table = Table(box=box.ROUNDED, border_style="cyan", header_style="bold cyan")
+        table.add_column("FORMAT", style="bold cyan", no_wrap=True)
+        table.add_column("VALUE", style="white", overflow="fold")
+        table.add_row("Unix", str(int(now.timestamp())))
+        table.add_row("Local", now.strftime("%Y-%m-%d %H:%M:%S"))
+        table.add_row("UTC", now.astimezone(timezone.utc)
+                      .strftime("%Y-%m-%d %H:%M:%S %Z"))
+        table.add_row("ISO 8601", now.astimezone(timezone.utc).isoformat())
+        table.add_row("Day of year", str(now.timetuple().tm_yday))
+        console.print(table)
+
+
+def tool_dice():
+    header("RANDOM DICE / LOTTERY")
+    try:
+        sides = int(ask("Dice sides:", default="6") or 6)
+        rolls = int(ask("Number of rolls:", default="5") or 5)
+    except ValueError:
+        error("Numbers only, please.")
+        return
+    sides = max(2, min(sides, 1000))
+    rolls = max(1, min(rolls, 100))
+
+    results = [secrets.randbelow(sides) + 1 for _ in range(rolls)]
+    console.print()
+    console.print(Panel(
+        "  ".join(f"[bold cyan]{r}[/bold cyan]" for r in results),
+        title=f"[bold green]{rolls}d{sides}[/bold green]",
+        border_style="green",
+        box=box.ROUNDED,
+    ))
+    success(f"Total: {sum(results)}   ·   Min: {min(results)}   ·   Max: {max(results)}")
+
+
+def tool_utilities_menu():
+    items = [
+        ("1", "UUID Generator", "Generate RFC-4122 v4 identifiers"),
+        ("2", "Secure Token Generator", "Random alphanumeric tokens"),
+        ("3", "Timestamp Converter", "Unix ↔ human-readable time"),
+        ("4", "Random Dice", "Secure random rolls"),
+        ("0", "Back", "Return to main menu"),
+    ]
+    handlers = {
+        "1": tool_uuid_gen,
+        "2": tool_token_gen,
+        "3": tool_timestamp,
+        "4": tool_dice,
+    }
+    menu_loop("UTILITIES", items, handlers)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+#  SYSTEM INFORMATION
+# ─────────────────────────────────────────────────────────────────────────────
+def tool_system_info():
+    header("SYSTEM INFORMATION")
+
+    try:
+        usage = shutil.disk_usage(str(Path.home()))
+        disk = f"{usage.used / 2**30:.1f} / {usage.total / 2**30:.1f} GiB used"
+    except OSError:
+        disk = "unavailable"
+
+    table = Table(box=box.ROUNDED, border_style="cyan", header_style="bold cyan")
+    table.add_column("PROPERTY", style="bold cyan", no_wrap=True)
+    table.add_column("VALUE", style="white", overflow="fold")
+
+    table.add_row("Application", f"{APP_NAME} v{VERSION}")
+    table.add_row("Python version", platform.python_version())
+    table.add_row("Implementation", platform.python_implementation())
+    table.add_row("Operating system", platform.system())
+    table.add_row("Release", platform.release())
+    table.add_row("Machine / arch", platform.machine())
+    table.add_row("Node / hostname", platform.node())
+    table.add_row("Processor", platform.processor() or "unknown")
+    table.add_row("CPU cores", str(os.cpu_count() or 1))
+    table.add_row("Terminal width", f"{term_width()} columns")
+    table.add_row("Home directory", str(Path.home()))
+    table.add_row("Disk (home)", disk)
+    table.add_row("PyFiglet", "available" if HAS_FIGLET else "not installed")
+    table.add_row("Working directory", os.getcwd())
+
+    console.print(table)
+
+    if "com.termux" in os.environ.get("PREFIX", ""):
+        console.print()
+        info("Termux environment detected — touch keyboard optimised.")
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+#  SPLASH & MAIN LOOP
+# ─────────────────────────────────────────────────────────────────────────────
+def splash():
+    clear()
+    console.print()
+    console.print(Align.center(Text(APP_NAME, style="bold cyan")))
+    console.print(Align.center(Text("Offline Cybersecurity Toolkit", style="dim")))
+    console.print()
+    modules = [
+        "Loading cryptographic engine",
+        "Registering network modules",
+        "Preparing cipher playground",
+        "Initialising secure RNG",
+    ]
+    for label in modules:
+        console.print(f"  [dim]›[/dim] {label}…", end="")
+        time.sleep(0.12)
+        console.print(" [bold green]OK[/bold green]")
+    time.sleep(0.15)
+
+
+MAIN_ITEMS = [
+    ("1", "Recon & Network", "Port scan · DNS · subnet · local net"),
+    ("2", "Crypto & Hashing", "MD5/SHA/BLAKE · file hashes · verify"),
+    ("3", "Encoding & Decoding", "Base64 · Hex · URL · Binary · ROT13"),
+    ("4", "Password Toolkit", "Strength meter · generator · passphrases"),
+    ("5", "File Inspector", "Metadata · entropy · magic bytes · hash"),
+    ("6", "Cipher Playground", "Caesar · Atbash · XOR · Morse"),
+    ("7", "Log Analyzer", "Parse logs · IPs · errors · stats"),
+    ("8", "Utilities", "UUID · tokens · timestamps · dice"),
+    ("9", "System Info", "Device & runtime environment"),
+    ("0", "Exit", "Quit SENTINEL"),
+]
+
+MAIN_HANDLERS = {
+    "1": tool_recon_menu,
+    "2": tool_crypto_menu,
+    "3": tool_encoding_menu,
+    "4": tool_password_menu,
+    "5": tool_file_inspector,
+    "6": tool_cipher_menu,
+    "7": tool_log_menu,
+    "8": tool_utilities_menu,
+    "9": tool_system_info,
+}
+
+# Register sub-menus so menu_loop does not pause after them
+_SUBMENUS.update({
+    tool_recon_menu,
+    tool_crypto_menu,
+    tool_encoding_menu,
+    tool_password_menu,
+    tool_cipher_menu,
+    tool_log_menu,
+    tool_utilities_menu,
+})
+
+
+def goodbye():
+    clear()
+    console.print()
+    console.print(Align.center(Text("SESSION TERMINATED", style="bold cyan")))
+    console.print(Align.center(
+        Text("Stay secure. Stay curious.", style="dim")))
+    console.print()
+    console.print(Align.center(
+        Text(f"{APP_NAME} v{VERSION}  ·  {datetime.now():%Y-%m-%d %H:%M:%S}",
+             style="dim")))
+    console.print()
+
+
+def main():
+    splash()
+    try:
+        while True:
+            clear()
+            banner()
+            render_menu("MAIN MENU", MAIN_ITEMS)
+            choice = ask("Select option:", default="0")
+
+            if choice is None:
+                break
+
+            choice = choice.strip().lower()
+            if choice in ("0", "q", "exit", "quit"):
+                break
+
+            handler = MAIN_HANDLERS.get(choice)
+            if handler is None:
+                warn("Invalid option — try again.")
+                time.sleep(0.6)
+                continue
+
+            try:
+                handler()
+            except KeyboardInterrupt:
+                console.print()
+                warn("Operation cancelled.")
+            except Exception as exc:                   # noqa: BLE001
+                console.print()
+                error(f"Unexpected error: {exc}")
+
+            if handler not in _SUBMENUS:
+                pause()
+
+    except KeyboardInterrupt:
+        pass
+    finally:
+        goodbye()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        goodbye()
+        sys.exit(0)
